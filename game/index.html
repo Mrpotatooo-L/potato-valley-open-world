@@ -1,0 +1,1573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Potato Valley — an open world adventure</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #1d2b1f;
+    font-family: "Segoe UI", "Trebuchet MS", Verdana, sans-serif; }
+  #game { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+  #start {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 32%, rgba(20,40,26,.08), rgba(8,20,12,.66) 78%);
+    z-index: 10; color: #fff8e7; text-align: center;
+  }
+  #start .card {
+    max-width: 680px; margin: 20px; padding: 30px 46px 28px; border-radius: 26px;
+    background: linear-gradient(165deg, rgba(38,66,40,.93), rgba(18,36,24,.94));
+    border: 2px solid rgba(255, 214, 120, .65);
+    box-shadow: 0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.18);
+    backdrop-filter: blur(3px); animation: cardIn .7s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes cardIn { from { transform: translateY(26px) scale(.96); opacity: 0; } }
+  @keyframes bob { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-7px) rotate(4deg); } }
+  @keyframes pulseBtn { 0%,100% { box-shadow: 0 6px 0 #a86a1c, 0 0 0 0 rgba(255,201,60,.55); }
+    50% { box-shadow: 0 6px 0 #a86a1c, 0 0 0 13px rgba(255,201,60,0); } }
+  #start h1 { margin: 0 0 4px; font-size: 58px; letter-spacing: 1px; color: #ffd678;
+    text-shadow: 0 3px 0 #8a5a1d, 0 6px 18px rgba(0,0,0,.45); }
+  #start h1 .spud { display: inline-block; animation: bob 2.4s ease-in-out infinite; }
+  #start .chips { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin: 0 0 15px; }
+  #start .chips span { font-size: 13px; font-weight: 700; color: #ffe9a8;
+    background: rgba(255,201,60,.13); border: 1px solid rgba(255,214,120,.45);
+    border-radius: 999px; padding: 4px 12px; }
+  #start .first { margin: 0 auto 16px; font-size: 14.5px; color: #fff3c4; }
+  #start .first b { color: #ffc93c; }
+  #start .sub { margin: 0 0 16px; font-size: 17px; color: #d9eec9; }
+  #start .story { margin: 0 auto 18px; font-size: 15px; line-height: 1.55; color: #f3ecd8; max-width: 540px; }
+  #start .keys { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center;
+    font-size: 13.5px; color: #cfe3bd; margin-bottom: 22px; }
+  #start .keys b { color: #ffd678; background: rgba(255,255,255,.09); border: 1px solid rgba(255,214,120,.4);
+    border-radius: 6px; padding: 1px 7px; font-weight: 600; }
+  #play {
+    font-size: 20px; font-weight: 800; color: #3a2708; background: linear-gradient(#ffe9a8, #ffb84d);
+    border: none; border-radius: 999px; padding: 14px 46px; cursor: pointer;
+    animation: pulseBtn 1.9s ease-in-out infinite;
+  }
+  #play:hover { filter: brightness(1.06); }
+  #play:active { transform: translateY(3px); box-shadow: 0 3px 0 #a86a1c; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="start">
+  <div class="card">
+    <h1><span class="spud">🥔</span> Potato Valley</h1>
+    <p class="sub">An open-world adventure in one little valley</p>
+    <div class="chips"><span>🗺️ 9 landmarks</span><span>🚚 drivable pickup</span><span>🎯 6-step quest</span><span>⭐ 12 festival stars</span><span>🌇 day &amp; night</span></div>
+    <p class="story">The Harvest Festival starts at sundown, but the Golden Potato is still
+      out at Sunfield Farm, the windmill has no flour, and the lighthouse lens is dark.
+      Mayor Mabel needs a runner. Explore the whole valley on foot or by pickup truck —
+      follow the golden route, meet the locals, and light the beacon before the party.</p>
+    <p class="first">🎯 <b>First task, 20 m away:</b> see Mayor Mabel by the Giant Potato — then grab the ⭐ stars on your way!</p>
+    <div class="keys">
+      <span><b>W A S D</b> walk / drive</span>
+      <span><b>E</b> enter &amp; exit truck</span>
+      <span><b>Shift</b> run</span>
+      <span><b>Mouse wheel</b> zoom</span>
+      <span><b>Click</b> drop a map pin</span>
+      <span><b>M</b> big map</span>
+      <span><b>N</b> sound on/off</span>
+    </div>
+    <button id="play">▶ &nbsp;Start exploring</button>
+  </div>
+</div>
+<script>
+"use strict";
+/* ================================================================
+   Potato Valley — a complete original open-world game in one file.
+   Walk or drive across a hand-placed valley: Potato Town, Sunfield
+   Farm, Windmill Hill, Crystal Cave, the Observatory, Gull Harbor
+   and Beacon Point Lighthouse. A six-step quest chain (visit,
+   collect, deliver, gather, deliver, light) is guided by a golden
+   route line, a beacon pillar and a live minimap. Day cycle,
+   wandering villagers, sheep, ducks, birds and drifting clouds
+   keep the world alive. Fully offline, no assets, canvas only.
+   ================================================================ */
+
+const WORLD_W = 3200, WORLD_H = 2400;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let viewW = 1280, viewH = 800;
+
+/* ---------- deterministic RNG so the valley is the same every load ---------- */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rng = mulberry32(20261224);
+const rand = (lo, hi) => lo + rng() * (hi - lo);
+const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ---------- geography ---------- */
+// The river runs north->south at x≈2050 and pours into Mirror Lake.
+function riverX(y) { return 2050 + Math.sin(y * 0.0021) * 130 + Math.sin(y * 0.0007 + 1.3) * 90; }
+const LAKE = { x: 2480, y: 1930, rx: 470, ry: 315 };
+function inWater(x, y) {
+  const lx = (x - LAKE.x) / LAKE.rx, ly = (y - LAKE.y) / LAKE.ry;
+  if (lx * lx + ly * ly < 1) return true;
+  if (y < 1780 && Math.abs(x - riverX(y)) < 58) return true;
+  return false;
+}
+function onBridge(x, y) { return Math.abs(y - 1150) < 52 && x > 1780 && x < 2330; }
+
+/* Roads: polylines joining every landmark, so the whole valley is
+   crossable on foot and by truck. */
+const ROADS = [
+  [[900, 1250], [760, 980], [660, 720], [620, 560]],                       // town -> windmill
+  [[900, 1250], [720, 1520], [580, 1760], [520, 1900]],                   // town -> farm
+  [[900, 1250], [1180, 1020], [1420, 720], [1580, 520]],                  // town -> castle ruin
+  [[1580, 520], [1980, 470], [2360, 480], [2680, 520]],                   // castle -> observatory
+  [[900, 1250], [1300, 1180], [1700, 1150], [2050, 1150], [2320, 1180],
+   [2560, 1360], [2760, 1540], [2900, 1660]],                             // town -> bridge -> lighthouse
+  [[2320, 1180], [2380, 920], [2400, 760]],                               // bridge road -> crystal cave
+  [[1700, 1150], [1860, 1420], [1960, 1700]],                             // -> gull harbor
+  [[900, 1250], [900, 1080]],                                             // plaza spur
+];
+function distToRoads(x, y) {
+  let best = 1e9;
+  for (const road of ROADS) {
+    for (let i = 0; i + 1 < road.length; i++) {
+      const [ax, ay] = road[i], [bx, by] = road[i + 1];
+      const dx = bx - ax, dy = by - ay;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+      best = Math.min(best, dist(x, y, ax + dx * t, ay + dy * t));
+    }
+  }
+  return best;
+}
+
+/* ---------- landmarks ---------- */
+const LANDMARKS = [
+  { name: "Potato Town",      x: 900,  y: 1250, icon: "🏠" },
+  { name: "Windmill Hill",    x: 620,  y: 520,  icon: "🌾" },
+  { name: "Sunfield Farm",    x: 520,  y: 1900, icon: "🚜" },
+  { name: "Castle Ruin",      x: 1580, y: 520,  icon: "🏰" },
+  { name: "Crystal Cave",     x: 2400, y: 730,  icon: "💎" },
+  { name: "The Observatory",  x: 2680, y: 520,  icon: "🔭" },
+  { name: "Old Watermill",    x: 1905, y: 900,  icon: "⚙️" },
+  { name: "Gull Harbor",      x: 1960, y: 1720, icon: "⛵" },
+  { name: "Beacon Point Lighthouse", x: 2900, y: 1660, icon: "🗼" },
+];
+
+/* ---------- buildings & solids ---------- */
+const houses = [];
+const houseSpots = [
+  [700, 1120], [820, 1100], [980, 1105], [1100, 1130], [690, 1330], [1115, 1345],
+  [760, 1440], [1040, 1445], [620, 1230], [1180, 1240], [850, 990], [1010, 985],
+];
+const roofColors = ["#c0503c", "#a84a63", "#d07b3a", "#7d5ba6", "#b8542f", "#4e7fa0"];
+const wallColors = ["#f6e3c2", "#f2d5b8", "#eef0d8", "#f7e8d0", "#e8dcc8", "#f3dfc9"];
+houseSpots.forEach(([x, y], i) => houses.push({
+  x, y, w: rand(86, 112), h: rand(70, 88),
+  roof: roofColors[i % roofColors.length], wall: wallColors[i % wallColors.length],
+  seed: rng() * 10,
+}));
+const solids = []; // {x,y,r} things you cannot walk through
+houses.forEach(h => solids.push({ x: h.x, y: h.y + 6, r: h.w * 0.46 }));
+solids.push(
+  { x: 620, y: 520, r: 52 }, { x: 2680, y: 520, r: 66 }, { x: 2900, y: 1660, r: 46 },
+  { x: 1580, y: 520, r: 84 }, { x: 900, y: 1250, r: 40 }, { x: 430, y: 1830, r: 70 },
+  { x: 2400, y: 712, r: 78 }, { x: 1905, y: 900, r: 56 },
+);
+
+/* ---------- nature scatter (seeded, avoids roads/water/town) ---------- */
+const trees = [], flowers = [], rocks = [], tufts = [];
+function clearSpot(x, y, roadClear) {
+  if (x < 70 || y < 330 || x > WORLD_W - 70 || y > WORLD_H - 70) return false;
+  if (inWater(x, y)) return false;
+  if (distToRoads(x, y) < roadClear) return false;
+  if (dist(x, y, 900, 1250) < 330) return false;                    // town clearing
+  for (const lm of LANDMARKS) if (dist(x, y, lm.x, lm.y) < 175) return false;
+  return true;
+}
+let guard = 0;
+while (trees.length < 340 && guard++ < 6000) {
+  const x = rand(60, WORLD_W - 60), y = rand(340, WORLD_H - 60);
+  const forestBias = (x < 420 || y < 620 || x > 2650) ? 0.95 : 0.45;
+  if (rng() > forestBias) continue;
+  if (!clearSpot(x, y, 62)) continue;
+  const pine = y < 700 || x < 380;
+  trees.push({ x, y, s: rand(0.75, 1.35), pine, hue: rand(-14, 14), sway: rng() * 6.28 });
+  if (trees.length % 3 === 0) solids.push({ x, y, r: 13 });
+}
+guard = 0;
+while (flowers.length < 420 && guard++ < 6000) {
+  const x = rand(60, WORLD_W - 60), y = rand(340, WORLD_H - 60);
+  if (inWater(x, y) || distToRoads(x, y) < 40) continue;
+  flowers.push({ x, y, c: pick(["#ff8fb2", "#ffd166", "#ffffff", "#c39bff", "#ff9d76"]), s: rand(2.2, 4) });
+}
+guard = 0;
+while (rocks.length < 70 && guard++ < 2000) {
+  const x = rand(60, WORLD_W - 60), y = rand(330, WORLD_H - 60);
+  if (!clearSpot(x, y, 46)) continue;
+  rocks.push({ x, y, s: rand(8, 26), a: rng() * 6.28 });
+}
+guard = 0;
+while (tufts.length < 500 && guard++ < 6000) {
+  const x = rand(40, WORLD_W - 40), y = rand(320, WORLD_H - 40);
+  if (inWater(x, y)) continue;
+  tufts.push({ x, y, s: rand(5, 11), a: rng() * 6.28 });
+}
+
+/* ---------- people & animals ---------- */
+const NPC_DEFS = [
+  ["Mayor Mabel", 958, 1296, "#8e44ad", "🎩"], ["Baker Bram", 676, 584, "#d07b3a", "👨‍🍳"],
+  ["Farmer Fern", 566, 1952, "#3f9142", "👩‍🌾"], ["Fisher Finn", 1996, 1768, "#2e6da4", "🎣"],
+  ["Sage Stella", 2622, 592, "#34495e", "🔭"], ["Kid Pip", 842, 1352, "#e74c3c", "🧢"],
+  ["Granny Gert", 1024, 1178, "#b8548a", "🧶"], ["Miner Milo", 2346, 800, "#7a5c2e", "⛏️"],
+  ["Keeper Kora", 2838, 1732, "#c0392b", "🗼"], ["Bard Bibo", 946, 1188, "#16a085", "🎻"],
+];
+const npcs = NPC_DEFS.map(([name, x, y, color, icon]) => ({
+  name, x, y, homeX: x, homeY: y, color, icon,
+  tx: x, ty: y, wait: rand(0, 3), phase: rng() * 6.28, moving: false, face: 1,
+}));
+const sheep = Array.from({ length: 9 }, () => ({
+  x: rand(300, 760), y: rand(1960, 2200), tx: 0, ty: 0, wait: rand(0, 4), phase: rng() * 6.28, face: 1,
+}));
+sheep.forEach(s => { s.tx = s.x; s.ty = s.y; });
+const ducks = Array.from({ length: 6 }, (_, i) => ({
+  cx: LAKE.x + rand(-260, 260), cy: LAKE.y + rand(-150, 150),
+  r: rand(40, 130), a: rng() * 6.28, sp: rand(0.05, 0.12) * (i % 2 ? 1 : -1),
+}));
+const birds = Array.from({ length: 7 }, () => ({
+  x: rand(0, WORLD_W), y: rand(200, 1500), sp: rand(26, 48), phase: rng() * 6.28, s: rand(0.7, 1.2),
+}));
+const clouds = Array.from({ length: 14 }, () => ({
+  x: rand(-200, WORLD_W), y: rand(60, WORLD_H - 200), s: rand(90, 230), sp: rand(4, 11), a: rand(0.10, 0.2),
+}));
+
+/* ---------- quests: visit -> collect -> deliver -> gather -> deliver -> light ---------- */
+const QUESTS = [
+  { icon: "🎩", title: "See Mayor Mabel", detail: "She is waiting by the Giant Potato statue in Potato Town.",
+    x: 958, y: 1296, verb: "Mayor Mabel: “Runner! The festival needs you. Fetch the Golden Potato from Sunfield Farm!”" },
+  { icon: "🥔", title: "Collect the Golden Potato", detail: "It glitters in the fields at Sunfield Farm, south-west of town.",
+    x: 620, y: 2010, verb: "You lift the Golden Potato. It is warm, heavy, and faintly humming." },
+  { icon: "🌾", title: "Deliver it to Windmill Hill", detail: "Baker Bram needs it ground into festival flour.",
+    x: 676, y: 584, verb: "Baker Bram: “Beautiful! Now the lighthouse lens — it needs a glow crystal from Crystal Cave.”" },
+  { icon: "💎", title: "Gather a Glow Crystal", detail: "Cross the river bridge and climb to Crystal Cave in the north-east hills.",
+    x: 2400, y: 792, verb: "The crystal pulses with soft blue light. The Observatory can polish it into a lens." },
+  { icon: "🔭", title: "Take the crystal to the Observatory", detail: "Sage Stella will cut the new lighthouse lens.",
+    x: 2622, y: 592, verb: "Sage Stella: “A perfect lens! Carry it south to Beacon Point and light the lamp.”" },
+  { icon: "🗼", title: "Light the Beacon Point Lighthouse", detail: "Follow the coast road south-east. The festival starts when the beam shines.",
+    x: 2900, y: 1736, verb: "The beam sweeps across Mirror Lake. Potato Valley is ready — happy Harvest Festival! 🎉" },
+];
+
+/* ---------- game state ---------- */
+const params = new URLSearchParams(location.search);
+const shot = parseInt(params.get("shot") || "0", 10);
+const state = {
+  started: shot > 0,
+  px: 900, py: 1360, face: 1, walkPhase: 0, moving: false,
+  inTruck: false, truck: { x: 1010, y: 1330, angle: -0.4, speed: 0 },
+  camX: 900, camY: 1250, zoom: 1,
+  quest: 0, questDoneAt: -99, banner: "", bannerUntil: 0,
+  clock: 9.6,            // hours of day
+  phase: 0,              // animation clock (seconds)
+  pin: null, bigMap: false, celebrated: false,
+  keys: {}, confetti: [], dust: [], bursts: [], floaters: [],
+  starsGot: new Set(), flash: 0, muted: false, vx: 0, vy: 0, stepAt: 0,
+};
+/* Festival Stars: optional collectibles sprinkled along the quest route,
+   so the first minute already rewards exploring off the golden line. */
+const STARS = [[866,1344],[812,1228],[1006,1204],[690,1590],[560,1820],[648,640],
+  [1200,1080],[2050,1086],[2400,860],[1960,1620],[1580,640],[2760,1580]];
+function burst(x, y, cols, n, spread) {
+  for (let i = 0; i < (n || 26); i++) {
+    const a = rng() * 6.283, v = rand(40, spread || 190);
+    state.bursts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
+      life: rand(0.45, 0.9), t: 0, c: cols[i % cols.length], s: rand(2.6, 5.6) });
+  }
+}
+function floater(x, y, text, color) {
+  state.floaters.push({ x, y, text, color: color || "#ffe9a8", t: 0 });
+}
+
+/* ---------- tiny synthesized sound (WebAudio, no assets) ---------- */
+let audioCtx = null;
+function tone(freq, at, dur, type, vol) {
+  if (!audioCtx || state.muted) return;
+  const t0 = audioCtx.currentTime + at;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(vol || 0.16, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(t0); o.stop(t0 + dur + 0.02);
+}
+const sfxStart = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.34, "triangle", 0.17));
+const sfxStar  = () => { tone(1319, 0, 0.16, "sine", 0.15); tone(1760, 0.07, 0.24, "sine", 0.14); };
+const sfxQuest = () => [659, 784, 988, 1319].forEach((f, i) => tone(f, i * 0.1, 0.42, "triangle", 0.18));
+const sfxTruck = () => { tone(98, 0, 0.32, "sawtooth", 0.07); tone(147, 0.12, 0.3, "sawtooth", 0.06); };
+const sfxStep  = () => tone(rand(300, 380), 0, 0.05, "sine", 0.018);
+function setBanner(text, seconds) {
+  state.banner = text;
+  state.bannerUntil = state.phase + (seconds || 5);
+}
+
+/* Screenshot staging: four photogenic, deterministic moments. */
+function stageShot(n) {
+  state.phase = 2.4;
+  if (n === 1) {           // whole-valley map: character, route, landmarks, task
+    state.clock = 10.2; state.quest = 1; state.starsGot = new Set([0,1,2]);
+    state.px = 900; state.py = 1360; state.face = 1;
+    state.zoom = Math.min(viewW / (WORLD_W + 120), viewH / (WORLD_H + 120));
+    state.camX = WORLD_W / 2; state.camY = WORLD_H / 2;
+  } else if (n === 2) {    // on foot in Potato Town, task marker ahead
+    state.clock = 10.6; state.quest = 0;
+    state.px = 828; state.py = 1414; state.face = 1; state.walkPhase = 1.2; state.moving = true;
+    state.truck = { x: 1130, y: 1352, angle: 0.12, speed: 0 };
+    state.zoom = 1.04; state.camX = 908; state.camY = 1290;
+    // spread the town cast so nameplates never overlap in frame
+    const spots = { "Mayor Mabel": [992,1320], "Kid Pip": [788,1368], "Granny Gert": [1064,1152], "Bard Bibo": [756,1164] };
+    for (const n of npcs) if (spots[n.name]) { n.x = spots[n.name][0]; n.y = spots[n.name][1]; }
+    burst(866, 1344, ["#ffd166", "#fff3c4", "#ff9d76"], 18, 130);
+    for (const b of state.bursts) { b.x += b.vx * 0.22; b.y += b.vy * 0.22; b.t = 0.22; }
+  } else if (n === 3) {    // golden-hour blast down the coast road, lake + lighthouse in frame
+    state.clock = 16.9; state.quest = 5; state.inTruck = true; state.starsGot = new Set([0,1,2,3,4,5,6]);
+    state.truck = { x: 2596, y: 1396, angle: 0.73, speed: 412 };
+    state.px = state.truck.x; state.py = state.truck.y;
+    state.zoom = 1.1; state.camX = 2518; state.camY = 1446;
+    for (let i = 0; i < 22; i++)
+      state.dust.push({ x: 2596 - i * 15, y: 1396 - i * 13.4 + Math.sin(i * 1.7) * 8, r: 6 + i * 1.7, a: 0.4 - i * 0.017 });
+  } else if (n === 4) {    // dusk at the lighthouse, task complete
+    state.clock = 18.9; state.quest = 6; state.celebrated = true; state.starsGot = new Set([0,1,2,3,4,5,6,7,8]);
+    state.px = 2900; state.py = 1762; state.face = -1;
+    state.truck = { x: 2806, y: 1746, angle: 0.5, speed: 0 };
+    state.zoom = 1.04; state.camX = 2612; state.camY = 1596;
+    // festival fireworks frozen mid-burst over the lake
+    const fw = mulberry32(31);
+    for (const [fx, fy, cols] of [[2160,1468,["#ffd166","#ff8fb2"]],[2446,1548,["#6ec6ff","#c39bff"]],[3010,1478,["#7bd88f","#ffd166"]]])
+      for (let i = 0; i < 42; i++) {
+        const a = fw() * 6.283, r = 26 + fw() * 96;
+        state.bursts.push({ x: fx + Math.cos(a) * r, y: fy + Math.sin(a) * r * 0.82,
+          vx: 0, vy: 0, life: 1, t: 0.25, c: cols[i % 2], s: 3 + fw() * 3.4 });
+      }
+    setBanner(QUESTS[5].verb, 999);
+    const cols = ["#ffd166", "#ff8fb2", "#7bd88f", "#6ec6ff", "#c39bff", "#ff9d76"];
+    const crng = mulberry32(777);
+    for (let i = 0; i < 190; i++)
+      state.confetti.push({ x: 2900 + (crng() - 0.5) * 620, y: 1560 + crng() * 330,
+        vx: 0, vy: 0, rot: crng() * 6.28, c: cols[i % cols.length], s: 4 + crng() * 5 });
+  }
+}
+
+/* ---------- static terrain, pre-rendered once ---------- */
+const terrain = document.createElement("canvas");
+terrain.width = WORLD_W; terrain.height = WORLD_H;
+(function paintTerrain() {
+  const g = terrain.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 0, WORLD_H);
+  grad.addColorStop(0, "#6cab4e"); grad.addColorStop(0.45, "#8cc463"); grad.addColorStop(0.75, "#7fbc57"); grad.addColorStop(1, "#5f9e49");
+  g.fillStyle = grad; g.fillRect(0, 0, WORLD_W, WORLD_H);
+  // meadow patches
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(${90 + rng() * 60 | 0},${150 + rng() * 55 | 0},${60 + rng() * 40 | 0},0.20)`;
+    g.beginPath();
+    g.ellipse(rand(0, WORLD_W), rand(300, WORLD_H), rand(50, 210), rand(30, 120), rng() * 3, 0, 6.29);
+    g.fill();
+  }
+  // warm sun-dapple pools
+  for (let i = 0; i < 130; i++) {
+    g.fillStyle = `rgba(255,236,160,${rand(0.05, 0.13)})`;
+    g.beginPath();
+    g.ellipse(rand(0, WORLD_W), rand(320, WORLD_H), rand(60, 190), rand(26, 80), rng() * 3, 0, 6.29);
+    g.fill();
+  }
+  // farm fields (striped crops)
+  const fields = [[300, 1930, 300, 210, "#d9b45b"], [640, 1960, 250, 180, "#a8c256"],
+                  [330, 2180, 330, 160, "#c98f4e"], [1240, 1760, 300, 200, "#b5c95e"]];
+  for (const [fx, fy, fw, fh, col] of fields) {
+    g.fillStyle = col; g.beginPath(); g.roundRect(fx, fy, fw, fh, 18); g.fill();
+    g.strokeStyle = "rgba(90,60,20,0.28)"; g.lineWidth = 3;
+    for (let x = fx + 16; x < fx + fw - 8; x += 26) {
+      g.beginPath(); g.moveTo(x, fy + 10); g.lineTo(x, fy + fh - 10); g.stroke();
+    }
+    g.strokeStyle = "rgba(70,45,15,0.5)"; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(fx, fy, fw, fh, 18); g.stroke();
+  }
+  // northern mountains
+  for (let x = -60; x < WORLD_W + 80; x += 150) {
+    const h = rand(240, 360), w = rand(230, 330), base = 360;
+    const mg = g.createLinearGradient(0, base - h, 0, base);
+    mg.addColorStop(0, "#8d99ae"); mg.addColorStop(1, "#5d6b82");
+    g.fillStyle = mg;
+    g.beginPath(); g.moveTo(x - w / 2, base); g.lineTo(x, base - h); g.lineTo(x + w / 2, base); g.closePath(); g.fill();
+    g.fillStyle = "rgba(255,255,255,0.92)";
+    g.beginPath();
+    g.moveTo(x - w * 0.16, base - h * 0.68); g.lineTo(x, base - h); g.lineTo(x + w * 0.16, base - h * 0.68);
+    g.lineTo(x + w * 0.06, base - h * 0.60); g.lineTo(x, base - h * 0.66); g.lineTo(x - w * 0.07, base - h * 0.59);
+    g.closePath(); g.fill();
+  }
+  // sandy shore, then river + lake
+  g.strokeStyle = "#e8d29a"; g.lineCap = "round";
+  g.lineWidth = 150; g.beginPath();
+  for (let y = 300; y <= 1820; y += 40) { const x = riverX(y); y === 300 ? g.moveTo(x, y) : g.lineTo(x, y); }
+  g.stroke();
+  g.fillStyle = "#e8d29a";
+  g.beginPath(); g.ellipse(LAKE.x, LAKE.y, LAKE.rx + 34, LAKE.ry + 30, 0, 0, 6.29); g.fill();
+  const wg = g.createLinearGradient(0, 300, 0, WORLD_H);
+  wg.addColorStop(0, "#55b6e2"); wg.addColorStop(0.55, "#3796cf"); wg.addColorStop(1, "#2473ad");
+  g.strokeStyle = wg; g.lineWidth = 116; g.beginPath();
+  for (let y = 300; y <= 1840; y += 40) { const x = riverX(y); y === 300 ? g.moveTo(x, y) : g.lineTo(x, y); }
+  g.stroke();
+  g.fillStyle = wg;
+  g.beginPath(); g.ellipse(LAKE.x, LAKE.y, LAKE.rx, LAKE.ry, 0, 0, 6.29); g.fill();
+  g.fillStyle = "rgba(255,255,255,0.13)";
+  g.beginPath(); g.ellipse(LAKE.x - 120, LAKE.y - 80, 260, 110, -0.4, 0, 6.29); g.fill();
+  // town plaza
+  g.fillStyle = "#d9c49a";
+  g.beginPath(); g.ellipse(900, 1250, 215, 165, 0, 0, 6.29); g.fill();
+  g.strokeStyle = "rgba(140,105,60,0.45)"; g.lineWidth = 4;
+  for (const r of [60, 115, 170]) { g.beginPath(); g.ellipse(900, 1250, r * 1.25, r, 0, 0, 6.29); g.stroke(); }
+  // roads: dirt shoulder, surface, dashed centre line
+  for (const [width, style] of [[58, "#b98d55"], [46, "#d9b57c"]]) {
+    g.strokeStyle = style; g.lineWidth = width; g.lineJoin = "round"; g.lineCap = "round";
+    for (const road of ROADS) {
+      g.beginPath();
+      road.forEach(([x, y], i) => i === 0 ? g.moveTo(x, y) : g.lineTo(x, y));
+      g.stroke();
+    }
+  }
+  g.strokeStyle = "rgba(255,250,230,0.85)"; g.lineWidth = 4; g.setLineDash([26, 30]);
+  for (const road of ROADS) {
+    g.beginPath();
+    road.forEach(([x, y], i) => i === 0 ? g.moveTo(x, y) : g.lineTo(x, y));
+    g.stroke();
+  }
+  g.setLineDash([]);
+  // bridge deck over the river
+  g.fillStyle = "rgba(20,60,90,0.35)"; g.fillRect(1872, 1122, 380, 92);
+  g.fillStyle = "#a9743c"; g.fillRect(1860, 1104, 380, 92);
+  for (let x = 1860, i = 0; x < 2240; x += 34, i++) {
+    g.fillStyle = i % 2 ? "rgba(255,230,180,0.10)" : "rgba(70,45,20,0.10)";
+    g.fillRect(x, 1104, 34, 92);
+  }
+  g.strokeStyle = "rgba(70,45,20,0.55)"; g.lineWidth = 3;
+  for (let x = 1876; x < 2240; x += 34) { g.beginPath(); g.moveTo(x, 1104); g.lineTo(x, 1196); g.stroke(); }
+  g.fillStyle = "#7c5327"; g.fillRect(1860, 1096, 380, 12); g.fillRect(1860, 1192, 380, 12);
+  g.fillStyle = "#8a5f30";
+  for (let x = 1872; x < 2240; x += 52) { g.fillRect(x, 1090, 10, 24); g.fillRect(x, 1186, 10, 24); }
+  g.fillStyle = "#c98f4e"; g.fillRect(1860, 1088, 380, 6); g.fillRect(1860, 1206, 380, 6);
+  // grass tufts & flowers baked in
+  for (const t of tufts) {
+    g.strokeStyle = "rgba(52,110,44,0.55)"; g.lineWidth = 2;
+    for (let i = -1; i <= 1; i++) {
+      g.beginPath(); g.moveTo(t.x, t.y);
+      g.lineTo(t.x + Math.sin(t.a + i * 0.7) * t.s, t.y - t.s); g.stroke();
+    }
+  }
+  for (const f of flowers) {
+    g.fillStyle = f.c;
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * 6.283;
+      g.beginPath(); g.arc(f.x + Math.cos(a) * f.s, f.y + Math.sin(a) * f.s, f.s * 0.72, 0, 6.29); g.fill();
+    }
+    g.fillStyle = "#ffcf4d";
+    g.beginPath(); g.arc(f.x, f.y, f.s * 0.6, 0, 6.29); g.fill();
+  }
+  for (const r of rocks) {
+    g.fillStyle = "#98a0a8";
+    g.beginPath(); g.ellipse(r.x, r.y, r.s, r.s * 0.72, r.a, 0, 6.29); g.fill();
+    g.fillStyle = "rgba(255,255,255,0.35)";
+    g.beginPath(); g.ellipse(r.x - r.s * 0.3, r.y - r.s * 0.3, r.s * 0.45, r.s * 0.3, r.a, 0, 6.29); g.fill();
+  }
+  // world edge vignette of deep forest
+  const eg = g.createRadialGradient(WORLD_W / 2, WORLD_H / 2, 1100, WORLD_W / 2, WORLD_H / 2, 2100);
+  eg.addColorStop(0, "rgba(20,50,25,0)"); eg.addColorStop(1, "rgba(20,50,25,0.35)");
+  g.fillStyle = eg; g.fillRect(0, 0, WORLD_W, WORLD_H);
+})();
+
+/* ---------- input ---------- */
+addEventListener("keydown", (e) => {
+  state.keys[e.key.toLowerCase()] = true;
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(e.key.toLowerCase())) e.preventDefault();
+  if (e.key.toLowerCase() === "e" && state.started) toggleTruck();
+  if (e.key.toLowerCase() === "m" && state.started) state.bigMap = !state.bigMap;
+  if (e.key.toLowerCase() === "n" && state.started) {
+    state.muted = !state.muted;
+    setBanner(state.muted ? "🔇 Sound off" : "🔊 Sound on", 1.6);
+  }
+  if (e.key === "Enter" && !state.started) startGame();
+});
+addEventListener("keyup", (e) => { state.keys[e.key.toLowerCase()] = false; });
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (!state.started) return;
+  state.zoom = clamp(state.zoom * (e.deltaY < 0 ? 1.12 : 0.89), 0.34, 1.7);
+}, { passive: false });
+canvas.addEventListener("click", (e) => {
+  if (!state.started) return;
+  const wx = state.camX + (e.clientX - viewW / 2) / state.zoom;
+  const wy = state.camY + (e.clientY - viewH / 2) / state.zoom;
+  state.pin = { x: clamp(wx, 40, WORLD_W - 40), y: clamp(wy, 320, WORLD_H - 40) };
+  setBanner("📍 Pin dropped — it shows on your minimap.", 2.5);
+});
+document.getElementById("play").addEventListener("click", startGame);
+function startGame() {
+  if (state.started) return;
+  state.started = true;
+  document.getElementById("start").style.display = "none";
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* silent valley */ }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  sfxStart();
+  burst(state.px, state.py - 40, ["#ffd166", "#7bd88f", "#ff8fb2"], 30, 210);
+  setBanner("🎩 Mayor Mabel is 20 m ahead by the Giant Potato — follow the golden route!", 6);
+}
+if (shot > 0) document.getElementById("start").style.display = "none";
+
+function toggleTruck() {
+  if (state.inTruck) {
+    state.inTruck = false;
+    state.px = state.truck.x + Math.cos(state.truck.angle + Math.PI / 2) * 46;
+    state.py = state.truck.y + Math.sin(state.truck.angle + Math.PI / 2) * 46;
+    setBanner("You hop out. The valley smells of hay and adventure.", 2.5);
+  } else if (dist(state.px, state.py, state.truck.x, state.truck.y) < 95) {
+    state.inTruck = true;
+    sfxTruck();
+    setBanner("🚚 Truck started! W/S drive, A/D steer. Roads are fastest.", 3.5);
+  }
+}
+
+function blocked(x, y, r) {
+  if (x < 46 + r || x > WORLD_W - 46 - r || y < 330 + r || y > WORLD_H - 46 - r) return true;
+  if (inWater(x, y) && !onBridge(x, y)) return true;
+  for (const s of solids) if (dist(x, y, s.x, s.y) < s.r + r * 0.7) return true;
+  return false;
+}
+function tryMove(ent, dx, dy, r) {
+  if (!blocked(ent.x + dx, ent.y, r)) ent.x += dx;
+  if (!blocked(ent.x, ent.y + dy, r)) ent.y += dy;
+}
+
+/* ---------- update ---------- */
+let lastTs = 0;
+function update(dt) {
+  if (shot > 0) return;                    // staged frames stay deterministic
+  state.phase += dt;
+  state.clock = (state.clock + dt / 150) % 24;   // a full day in ~60 minutes
+  const k = state.keys;
+  const up = k["w"] || k["arrowup"], down = k["s"] || k["arrowdown"];
+  const left = k["a"] || k["arrowleft"], right = k["d"] || k["arrowright"];
+  state.moving = false;
+  if (state.started && state.inTruck) {
+    const t = state.truck;
+    const onRoad = distToRoads(t.x, t.y) < 52 || onBridge(t.x, t.y);
+    const maxSpeed = onRoad ? 430 : 235;
+    if (up) t.speed = Math.min(t.speed + 430 * dt, maxSpeed);
+    else if (down) t.speed = Math.max(t.speed - 420 * dt, -150);
+    else t.speed *= Math.pow(0.35, dt);
+    const steer = (left ? -1 : 0) + (right ? 1 : 0);
+    t.angle += steer * 1.9 * dt * clamp(Math.abs(t.speed) / 160, 0, 1) * Math.sign(t.speed || 1);
+    const holder = { x: t.x, y: t.y };
+    tryMove(holder, Math.cos(t.angle) * t.speed * dt, Math.sin(t.angle) * t.speed * dt, 30);
+    if (holder.x === t.x && holder.y === t.y && Math.abs(t.speed) > 60) t.speed *= 0.4;
+    t.x = holder.x; t.y = holder.y;
+    state.px = t.x; state.py = t.y;
+    state.moving = Math.abs(t.speed) > 12;
+    if (state.moving && rng() < 0.85)
+      state.dust.push({ x: t.x - Math.cos(t.angle) * 46 + rand(-9, 9),
+        y: t.y - Math.sin(t.angle) * 46 + rand(-9, 9), r: rand(5, 13), a: 0.34 });
+  } else if (state.started) {
+    let dx = (right ? 1 : 0) - (left ? 1 : 0);
+    let dy = (down ? 1 : 0) - (up ? 1 : 0);
+    const speed = (k["shift"] ? 330 : 212);
+    if (dx || dy) { const len = Math.hypot(dx, dy); dx = dx / len * speed; dy = dy / len * speed; }
+    const accel = 1 - Math.pow(0.0001, dt);           // snappy but weighty
+    state.vx = lerp(state.vx, dx, accel);
+    state.vy = lerp(state.vy, dy, accel);
+    if (Math.hypot(state.vx, state.vy) > 14) {
+      const holder = { x: state.px, y: state.py };
+      tryMove(holder, state.vx * dt, state.vy * dt, 16);
+      state.px = holder.x; state.py = holder.y;
+      if (Math.abs(state.vx) > 24) state.face = state.vx > 0 ? 1 : -1;
+      state.moving = true;
+      const run = Math.hypot(state.vx, state.vy) > 250;
+      state.walkPhase += dt * (run ? 13.5 : 9.5);
+      if (state.phase - state.stepAt > (run ? 0.24 : 0.34)) { state.stepAt = state.phase; sfxStep(); }
+      if (run && rng() < 0.4)
+        state.dust.push({ x: state.px + rand(-7, 7), y: state.py + 4, r: rand(3.5, 7), a: 0.26 });
+    }
+  }
+  // title-screen backdrop: slow orbit around the plaza until play
+  if (!state.started) {
+    state.camX = 900 + Math.cos(state.phase * 0.11) * 150;
+    state.camY = 1246 + Math.sin(state.phase * 0.09) * 74;
+    state.zoom = 0.86;
+  }
+  // camera glides after the player (or truck)
+  const look = state.inTruck ? clamp(state.truck.speed * 0.34, -60, 150) : 0;
+  const tx = (state.inTruck ? state.truck.x + Math.cos(state.truck.angle) * look : state.px);
+  const ty = (state.inTruck ? state.truck.y + Math.sin(state.truck.angle) * look : state.py);
+  if (state.started) {
+    const ease = 1 - Math.pow(0.0018, dt);
+    state.camX = lerp(state.camX, tx, ease);
+    state.camY = lerp(state.camY, ty, ease);
+  }
+  // villagers stroll around their home spots
+  for (const n of npcs) {
+    n.wait -= dt;
+    if (n.wait <= 0 && dist(n.x, n.y, n.tx, n.ty) < 8) {
+      n.tx = n.homeX + rand(-95, 95); n.ty = n.homeY + rand(-70, 70);
+      n.wait = rand(1.5, 5);
+    }
+    const d = dist(n.x, n.y, n.tx, n.ty);
+    n.moving = d > 8;
+    if (n.moving) {
+      n.x += (n.tx - n.x) / d * 42 * dt;
+      n.y += (n.ty - n.y) / d * 42 * dt;
+      n.face = n.tx >= n.x ? 1 : -1;
+      n.phase += dt * 7;
+    }
+  }
+  for (const s of sheep) {
+    s.wait -= dt;
+    if (s.wait <= 0 && dist(s.x, s.y, s.tx, s.ty) < 8) {
+      s.tx = clamp(s.x + rand(-160, 160), 260, 820);
+      s.ty = clamp(s.y + rand(-110, 110), 1930, 2260);
+      s.wait = rand(2, 6);
+    }
+    const d = dist(s.x, s.y, s.tx, s.ty);
+    if (d > 8) {
+      s.x += (s.tx - s.x) / d * 30 * dt;
+      s.y += (s.ty - s.y) / d * 30 * dt;
+      s.face = s.tx >= s.x ? 1 : -1;
+      s.phase += dt * 8;
+    }
+  }
+  for (const b of birds) {
+    b.x += b.sp * dt; b.y += Math.sin(state.phase * 0.9 + b.phase) * 14 * dt;
+    if (b.x > WORLD_W + 80) { b.x = -80; b.y = rand(200, 1500); }
+  }
+  for (const c of clouds) {
+    c.x += c.sp * dt;
+    if (c.x - c.s > WORLD_W) c.x = -c.s;
+  }
+  state.dust = state.dust.filter(d => (d.a -= dt * 0.5) > 0 && (d.r += dt * 16) < 46);
+  state.confetti = state.confetti.filter(c => {
+    c.vy = Math.min(c.vy + 150 * dt, 130);
+    c.x += c.vx * dt + Math.sin(state.phase * 3 + c.rot) * 26 * dt;
+    c.y += c.vy * dt; c.rot += dt * 4;
+    return c.y < WORLD_H;
+  });
+  state.bursts = state.bursts.filter(b => {
+    b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 260 * dt; b.vx *= 0.94;
+    return b.t < b.life;
+  });
+  state.floaters = state.floaters.filter(f => (f.t += dt) < 1.5);
+  state.flash = Math.max(0, state.flash - dt * 1.6);
+  // festival stars: instant, juicy pickups anywhere on the route
+  if (state.started) {
+    STARS.forEach(([sx, sy], i) => {
+      if (state.starsGot.has(i)) return;
+      if (dist(state.px, state.py, sx, sy) < (state.inTruck ? 58 : 44)) {
+        state.starsGot.add(i);
+        sfxStar();
+        burst(sx, sy - 18, ["#ffd166", "#fff3c4", "#ff9d76"], 30, 220);
+        floater(sx, sy - 52, `⭐ ${state.starsGot.size} / ${STARS.length}`);
+        if (state.starsGot.size === STARS.length)
+          setBanner("⭐ Every Festival Star found — Potato Valley legend status: unlocked!", 7);
+      }
+    });
+  }
+  // quest completion
+  if (state.started && state.quest < QUESTS.length) {
+    const q = QUESTS[state.quest];
+    if (dist(state.px, state.py, q.x, q.y) < 78) {
+      setBanner(q.verb, 7);
+      state.quest++;
+      state.questDoneAt = state.phase;
+      sfxQuest();
+      state.flash = 1;
+      burst(q.x, q.y - 46, ["#ffd166", "#7bd88f", "#ff8fb2", "#6ec6ff"], 46, 270);
+      floater(q.x, q.y - 116, state.quest >= QUESTS.length ? "★ FESTIVAL SAVED ★" : "✓ TASK COMPLETE", "#7bd88f");
+      if (state.quest === QUESTS.length && !state.celebrated) {
+        state.celebrated = true;
+        const cols = ["#ffd166", "#ff8fb2", "#7bd88f", "#6ec6ff", "#c39bff"];
+        for (let i = 0; i < 160; i++)
+          state.confetti.push({ x: state.px + rand(-320, 320), y: state.py - rand(60, 380),
+            vx: rand(-30, 30), vy: rand(-40, 30), rot: rng() * 6.28,
+            c: cols[i % cols.length], s: rand(4, 9) });
+      }
+    }
+  }
+}
+
+/* ---------- drawing helpers ---------- */
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function shadow(x, y, rx, ry) {
+  ctx.fillStyle = "rgba(25,45,25,0.28)";
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 6.29); ctx.fill();
+}
+function label(text, x, y, size, color) {
+  ctx.font = `700 ${size}px "Trebuchet MS", Verdana, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(24,42,28,0.75)";
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color || "#fff8e7";
+  ctx.fillText(text, x, y);
+}
+
+/* A little person: coat, head, hat, scarf, swinging legs. */
+function drawPerson(x, y, face, phase, moving, coat, hat, isPlayer) {
+  const bob = moving ? Math.abs(Math.sin(phase)) * 3.2 : Math.sin(state.phase * 2 + x) * 0.8;
+  shadow(x, y + 4, 15, 6);
+  ctx.save(); ctx.translate(x, y - bob); ctx.scale(face, 1);
+  const legSwing = moving ? Math.sin(phase) * 8 : 0;
+  ctx.strokeStyle = "#4a3b2c"; ctx.lineWidth = 6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-4, -14); ctx.lineTo(-4 + legSwing, 0); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(5, -14); ctx.lineTo(5 - legSwing, 0); ctx.stroke();
+  // coat body
+  ctx.fillStyle = coat;
+  rr(-13, -42, 26, 31, 10); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.22)"; rr(-13, -42, 10, 31, 9); ctx.fill();
+  // arms
+  ctx.strokeStyle = coat; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(9, -36); ctx.lineTo(15, -20 - legSwing * 0.7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-15, -20 + legSwing * 0.7); ctx.stroke();
+  if (isPlayer) { // backpack
+    ctx.fillStyle = "#8a5a2b"; rr(-19, -40, 11, 22, 5); ctx.fill();
+    ctx.fillStyle = "#c98f4e"; rr(-19, -40, 11, 8, 5); ctx.fill();
+  }
+  // scarf + head
+  ctx.fillStyle = isPlayer ? "#e74c3c" : "#f3e5c3";
+  rr(-10, -48, 20, 8, 4); ctx.fill();
+  ctx.fillStyle = "#f6c89f";
+  ctx.beginPath(); ctx.arc(0, -56, 12.5, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#33302c";
+  ctx.beginPath(); ctx.arc(5.5, -57, 1.9, 0, 6.29); ctx.fill();      // eye
+  ctx.strokeStyle = "#b5704a"; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(4, -51.5, 3.6, 0.3, 1.7); ctx.stroke();  // smile
+  ctx.fillStyle = "rgba(240,130,110,0.55)";
+  ctx.beginPath(); ctx.arc(9.5, -52.5, 3.2, 0, 6.29); ctx.fill();   // cheek
+  // hat
+  ctx.fillStyle = hat;
+  ctx.beginPath(); ctx.ellipse(0, -65, 16, 5, 0, 0, 6.29); ctx.fill();
+  rr(-10.5, -79, 21, 15, 7); ctx.fill();
+  if (isPlayer) { ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(0, -72, 3.4, 0, 6.29); ctx.fill(); }
+  ctx.restore();
+}
+
+function drawTruck(t) {
+  shadow(t.x, t.y + 16, 52, 15);
+  ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.angle);
+  // wheels
+  ctx.fillStyle = "#26262b";
+  for (const [wx, wy] of [[-30, -24], [30, -24], [-30, 24], [30, 24]]) {
+    rr(wx - 11, wy - 6, 22, 12, 5); ctx.fill();
+    ctx.fillStyle = "#9aa3ab"; ctx.beginPath(); ctx.arc(wx, wy, 4.4, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#26262b";
+  }
+  // bed with potato crates
+  ctx.fillStyle = "#2e7d6b"; rr(-52, -25, 104, 50, 13); ctx.fill();
+  ctx.fillStyle = "#35917d"; rr(-52, -25, 104, 20, 13); ctx.fill();
+  ctx.fillStyle = "#1f5a4d"; rr(-50, -21, 42, 42, 8); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = "#a9743c"; rr(-47 + (i % 2) * 20, -18 + Math.floor(i / 2) * 20, 18, 17, 3); ctx.fill();
+    ctx.fillStyle = "#d9a45b";
+    ctx.beginPath(); ctx.ellipse(-38 + (i % 2) * 20, -9.5 + Math.floor(i / 2) * 20, 6.4, 5, 0.4, 0, 6.29); ctx.fill();
+  }
+  // cab + windshield + driver
+  ctx.fillStyle = "#2e7d6b"; rr(-4, -23, 40, 46, 10); ctx.fill();
+  ctx.fillStyle = "#bfe6f2"; rr(16, -19, 17, 38, 7); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.65)"; rr(20, -17, 6, 34, 3); ctx.fill();
+  if (state.inTruck) {
+    ctx.fillStyle = "#f6c89f"; ctx.beginPath(); ctx.arc(8, 0, 8.5, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#e67e22"; rr(0, -8.5, 15, 8, 4); ctx.fill();
+  }
+  // hood, grille, lights
+  ctx.fillStyle = "#35917d"; rr(36, -21, 18, 42, 9); ctx.fill();
+  ctx.fillStyle = "#ffe9a8";
+  ctx.beginPath(); ctx.arc(53, -14, 4.6, 0, 6.29); ctx.arc(53, 14, 4.6, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#e74c3c";
+  ctx.beginPath(); ctx.arc(-52, -16, 3.6, 0, 6.29); ctx.arc(-52, 16, 3.6, 0, 6.29); ctx.fill();
+  ctx.restore();
+}
+
+function drawTree(t) {
+  const sway = Math.sin(state.phase * 1.1 + t.sway) * 2.2;
+  shadow(t.x + 6, t.y + 4, 26 * t.s, 9 * t.s);
+  ctx.fillStyle = "#7a5230";
+  rr(t.x - 4 * t.s, t.y - 26 * t.s, 8 * t.s, 28 * t.s, 3); ctx.fill();
+  if (t.pine) {
+    for (let i = 0; i < 3; i++) {
+      const w = (40 - i * 10) * t.s, yBase = t.y - (18 + i * 24) * t.s;
+      ctx.fillStyle = `hsl(${128 + t.hue}, 42%, ${26 + i * 5}%)`;
+      ctx.beginPath();
+      ctx.moveTo(t.x - w / 2 + sway * i * 0.4, yBase);
+      ctx.lineTo(t.x + sway * (i + 1) * 0.4, yBase - 40 * t.s);
+      ctx.lineTo(t.x + w / 2 + sway * i * 0.4, yBase);
+      ctx.closePath(); ctx.fill();
+    }
+  } else {
+    const blobs = [[0, -62, 30], [-24, -44, 22], [24, -44, 22], [0, -40, 24]];
+    blobs.forEach(([bx, by, br], i) => {
+      ctx.fillStyle = `hsl(${102 + t.hue}, 48%, ${30 + i * 4}%)`;
+      ctx.beginPath(); ctx.arc(t.x + (bx + sway) * t.s, t.y + by * t.s, br * t.s, 0, 6.29); ctx.fill();
+    });
+    ctx.fillStyle = "rgba(255,255,220,0.20)";
+    ctx.beginPath(); ctx.arc(t.x - 10 * t.s + sway, t.y - 72 * t.s, 15 * t.s, 0, 6.29); ctx.fill();
+    if (t.sway > 4.4) { // apple dots on some trees
+      ctx.fillStyle = "#e74c3c";
+      for (let i = 0; i < 5; i++) {
+        const a = t.sway + i * 1.35;
+        ctx.beginPath();
+        ctx.arc(t.x + Math.cos(a) * 22 * t.s, t.y - 52 * t.s + Math.sin(a) * 16 * t.s, 3.2 * t.s, 0, 6.29);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawHouse(h) {
+  const { x, y, w } = h, hh = h.h;
+  shadow(x + 8, y + hh * 0.42, w * 0.58, 15);
+  ctx.fillStyle = h.wall; rr(x - w / 2, y - hh / 2, w, hh, 6); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,0.08)"; rr(x - w / 2, y + hh / 2 - 14, w, 14, 6); ctx.fill();
+  // roof
+  ctx.fillStyle = h.roof;
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2 - 12, y - hh / 2 + 8);
+  ctx.lineTo(x, y - hh / 2 - 46);
+  ctx.lineTo(x + w / 2 + 12, y - hh / 2 + 8);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2 - 12, y - hh / 2 + 8); ctx.lineTo(x, y - hh / 2 - 46); ctx.lineTo(x, y - hh / 2 + 8);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(90,40,25,0.45)"; ctx.lineWidth = 3.4; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x - w / 2 - 10, y - hh / 2 + 8); ctx.lineTo(x, y - hh / 2 - 46);
+  ctx.lineTo(x + w / 2 + 10, y - hh / 2 + 8); ctx.stroke();
+  ctx.fillStyle = "rgba(255,244,200,0.35)"; rr(x - w / 2, y - hh / 2, 12, hh, 6); ctx.fill();
+  // chimney + smoke
+  ctx.fillStyle = "#9b6b52"; rr(x + w * 0.24, y - hh / 2 - 38, 13, 26, 2); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    const p = ((state.phase * 0.24 + h.seed + i / 3) % 1);
+    ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - p)})`;
+    ctx.beginPath();
+    ctx.arc(x + w * 0.24 + 7 + p * 22, y - hh / 2 - 44 - p * 42, 5 + p * 9, 0, 6.29);
+    ctx.fill();
+  }
+  // door + glowing windows
+  ctx.fillStyle = "#7a4a26"; rr(x - 11, y + hh / 2 - 38, 22, 38, 9); ctx.fill();
+  ctx.fillStyle = "#ffd166"; ctx.beginPath(); ctx.arc(x + 6, y + hh / 2 - 19, 2.4, 0, 6.29); ctx.fill();
+  const dusk = state.clock > 17.4 || state.clock < 6.4;
+  for (const wx of [x - w * 0.32, x + w * 0.32]) {
+    ctx.fillStyle = dusk ? "#ffd97a" : "#a8d4e6";
+    rr(wx - 10, y - 8, 20, 20, 4); ctx.fill();
+    ctx.strokeStyle = "#7a4a26"; ctx.lineWidth = 2.4; rr(wx - 10, y - 8, 20, 20, 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(wx, y - 8); ctx.lineTo(wx, y + 12); ctx.stroke();
+  }
+  // flower box
+  ctx.fillStyle = "#ff8fb2";
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(x - 14 + i * 9, y + hh / 2 - 2, 3.4, 0, 6.29); ctx.fill(); }
+}
+
+function drawLandmarkStructures() {
+  const p = state.phase;
+  /* Giant Potato statue, plaza centre */
+  shadow(908, 1292, 52, 14);
+  ctx.fillStyle = "#b9b2a4"; rr(862, 1252, 76, 34, 6); ctx.fill();
+  ctx.fillStyle = "#cfc8b8"; rr(854, 1240, 92, 16, 5); ctx.fill();
+  const pg = ctx.createRadialGradient(878, 1186, 12, 900, 1208, 66);
+  pg.addColorStop(0, "#e8bc7d"); pg.addColorStop(1, "#b98548");
+  ctx.fillStyle = pg;
+  ctx.beginPath(); ctx.ellipse(900, 1204, 47, 40, -0.25, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "rgba(120,80,35,0.5)";
+  for (const [ex, ey] of [[880, 1192], [914, 1184], [926, 1214], [888, 1224], [904, 1202]]) {
+    ctx.beginPath(); ctx.ellipse(ex, ey, 4.6, 3.2, 0.5, 0, 6.29); ctx.fill();
+  }
+  ctx.fillStyle = "#5da24a"; // sprout on top
+  ctx.beginPath(); ctx.ellipse(912, 1164, 12, 6, -0.6, 0, 6.29); ctx.fill();
+  // cheerful carved face
+  ctx.fillStyle = "#4a3418";
+  ctx.beginPath(); ctx.arc(884, 1200, 4.6, 0, 6.29); ctx.arc(916, 1200, 4.6, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(885.6, 1198.4, 1.7, 0, 6.29); ctx.arc(917.6, 1198.4, 1.7, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "#7a5220"; ctx.lineWidth = 3.6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(900, 1210, 13, 0.25, Math.PI - 0.25); ctx.stroke();
+  ctx.fillStyle = "rgba(240,130,110,0.5)";
+  ctx.beginPath(); ctx.arc(868, 1216, 7, 0, 6.29); ctx.arc(932, 1216, 7, 0, 6.29); ctx.fill();
+  // golden festival crown, tilted with pride
+  ctx.save(); ctx.translate(884, 1168); ctx.rotate(-0.16);
+  ctx.fillStyle = "#ffc93c";
+  ctx.beginPath();
+  ctx.moveTo(-24, 8); ctx.lineTo(-24, -12); ctx.lineTo(-12, 0); ctx.lineTo(0, -18);
+  ctx.lineTo(12, 0); ctx.lineTo(24, -12); ctx.lineTo(24, 8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#e74c3c"; ctx.beginPath(); ctx.arc(0, 1, 4.4, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#6ec6ff";
+  ctx.beginPath(); ctx.arc(-15, 2, 3.4, 0, 6.29); ctx.arc(15, 2, 3.4, 0, 6.29); ctx.fill();
+  ctx.restore();
+  /* festival bunting strung across the plaza */
+  const buntCols = ["#e74c3c", "#ffd166", "#2e86ab", "#7bd88f", "#ff8fb2", "#c39bff"];
+  for (const [x1, y1, x2, y2] of [[742,1136,900,1150],[900,1150,1058,1136],[742,1300,900,1286],[900,1286,1058,1300]]) {
+    ctx.strokeStyle = "rgba(90,60,30,0.65)"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + 34, x2, y2); ctx.stroke();
+    for (let i = 1; i < 9; i++) {
+      const t = i / 9, sway = Math.sin(p * 2.2 + i * 1.3 + x1) * 2.4;
+      const bx = (1-t)*(1-t)*x1 + 2*(1-t)*t*(x1+x2)/2 + t*t*x2;
+      const by = (1-t)*(1-t)*y1 + 2*(1-t)*t*((y1+y2)/2+34) + t*t*y2;
+      ctx.fillStyle = buntCols[i % buntCols.length];
+      ctx.beginPath();
+      ctx.moveTo(bx - 9, by); ctx.lineTo(bx + 9, by); ctx.lineTo(bx + sway, by + 19);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  /* plaza lamps — glow pools at dusk */
+  const lampLit = state.clock > 17.2 || state.clock < 6.6;
+  for (const [lx, ly] of [[772,1196],[1028,1196],[772,1318],[1028,1318]]) {
+    if (lampLit) {
+      const lg = ctx.createRadialGradient(lx, ly - 46, 4, lx, ly - 46, 74);
+      lg.addColorStop(0, "rgba(255,220,140,0.55)"); lg.addColorStop(1, "rgba(255,220,140,0)");
+      ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly - 46, 74, 0, 6.29); ctx.fill();
+    }
+    ctx.strokeStyle = "#3d4654"; ctx.lineWidth = 4.4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly - 44); ctx.stroke();
+    ctx.fillStyle = lampLit ? "#ffe27a" : "#fdf6d8";
+    ctx.beginPath(); ctx.arc(lx, ly - 50, 8, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = "#3d4654"; ctx.lineWidth = 2.4; ctx.stroke();
+  }
+  /* market stalls around the plaza */
+  const stalls = [[742, 1176, "#e74c3c"], [1058, 1176, "#2e86ab"], [742, 1338, "#f39c3c"], [1058, 1338, "#7d5ba6"]];
+  for (const [sx, sy, col] of stalls) {
+    shadow(sx, sy + 26, 44, 11);
+    ctx.fillStyle = "#a9743c"; rr(sx - 38, sy - 6, 76, 32, 4); ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 ? "#fff4e0" : col;
+      ctx.beginPath();
+      ctx.moveTo(sx - 46 + i * 18.4, sy - 8); ctx.lineTo(sx - 37 + i * 18.4, sy - 38);
+      ctx.lineTo(sx - 28 + i * 18.4, sy - 38); ctx.lineTo(sx - 27.6 + i * 18.4, sy - 8);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "#d9a45b";
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(sx - 26 + i * 17, sy + 6, 7, 5.4, 0.3, 0, 6.29); ctx.fill(); }
+  }
+  /* Windmill Hill */
+  shadow(632, 572, 56, 14);
+  ctx.fillStyle = "#e8dcc4";
+  ctx.beginPath(); ctx.moveTo(586, 560); ctx.lineTo(604, 428); ctx.lineTo(636, 428); ctx.lineTo(654, 560); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#a84a3c";
+  ctx.beginPath(); ctx.moveTo(596, 432); ctx.lineTo(620, 396); ctx.lineTo(644, 432); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#7a4a26"; rr(608, 516, 24, 44, 10); ctx.fill();
+  ctx.fillStyle = "#a8d4e6"; rr(610, 462, 20, 20, 4); ctx.fill();
+  ctx.save(); ctx.translate(620, 442); ctx.rotate(p * 0.55);
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = "#f3e5c3"; rr(-5, -118, 26, 112, 8); ctx.fill();
+    ctx.strokeStyle = "#a9743c"; ctx.lineWidth = 3; rr(-5, -118, 26, 112, 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8, -112); ctx.lineTo(8, -12); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = "#7a4a26"; ctx.beginPath(); ctx.arc(620, 442, 10, 0, 6.29); ctx.fill();
+  /* Sunfield barn */
+  shadow(440, 1892, 84, 17);
+  ctx.fillStyle = "#b03a2e"; rr(356, 1796, 148, 92, 6); ctx.fill();
+  ctx.fillStyle = "#7e2a20";
+  ctx.beginPath(); ctx.moveTo(342, 1804); ctx.lineTo(430, 1736); ctx.lineTo(518, 1804); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#f3e5c3"; ctx.lineWidth = 6;
+  ctx.strokeRect(398, 1826, 64, 62);
+  ctx.beginPath(); ctx.moveTo(398, 1826); ctx.lineTo(462, 1888); ctx.moveTo(462, 1826); ctx.lineTo(398, 1888); ctx.stroke();
+  ctx.fillStyle = "#f3e5c3"; rr(414, 1772, 32, 30, 3); ctx.fill();
+  /* Castle Ruin */
+  shadow(1592, 582, 110, 20);
+  ctx.fillStyle = "#9aa3b0";
+  rr(1496, 452, 168, 118, 6); ctx.fill();
+  rr(1472, 398, 56, 172, 6); ctx.fill();
+  rr(1636, 424, 52, 146, 6); ctx.fill();
+  ctx.fillStyle = "#7e8896";
+  for (let i = 0; i < 6; i++) ctx.fillRect(1502 + i * 27, 434, 16, 20);
+  for (let i = 0; i < 3; i++) { ctx.fillRect(1476 + i * 18, 380, 12, 20); ctx.fillRect(1640 + i * 17, 406, 12, 20); }
+  ctx.fillStyle = "#3d4654"; rr(1552, 496, 56, 74, 26); ctx.fill();
+  ctx.fillStyle = "#2c333e";
+  rr(1492, 446, 16, 30, 8); ctx.fill(); rr(1654, 470, 15, 27, 7); ctx.fill();
+  ctx.strokeStyle = "rgba(60,70,85,0.6)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(1606, 452); ctx.lineTo(1592, 512); ctx.lineTo(1612, 556); ctx.stroke();
+  ctx.fillStyle = "#c0392b"; // banner still flying
+  ctx.beginPath(); ctx.moveTo(1500, 382); ctx.lineTo(1500, 336); ctx.lineWidth = 4;
+  ctx.strokeStyle = "#5a4632"; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1500, 338); ctx.lineTo(1546, 348 + Math.sin(p * 3) * 3); ctx.lineTo(1500, 360); ctx.closePath(); ctx.fill();
+  /* Crystal Cave */
+  shadow(2412, 782, 104, 20);
+  const cg = ctx.createLinearGradient(0, 600, 0, 790);
+  cg.addColorStop(0, "#7d8a99"); cg.addColorStop(1, "#55636f");
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.moveTo(2296, 790); ctx.lineTo(2330, 648); ctx.lineTo(2400, 596); ctx.lineTo(2476, 652); ctx.lineTo(2506, 790);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#141c26";
+  ctx.beginPath(); ctx.ellipse(2400, 736, 46, 56, 0, Math.PI, 0); ctx.fill();
+  ctx.fillRect(2354, 736, 92, 54);
+  const glow = 0.65 + Math.sin(p * 2.2) * 0.3;
+  for (const [cx, cy, s, col] of [[2332, 766, 30, "#6ec6ff"], [2470, 772, 24, "#c39bff"],
+                                  [2372, 790, 18, "#8ff2e2"], [2436, 792, 15, "#6ec6ff"]]) {
+    ctx.fillStyle = col; ctx.globalAlpha = glow;
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.4, cy); ctx.lineTo(cx, cy - s * 1.7); ctx.lineTo(cx + s * 0.4, cy);
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  /* Observatory */
+  shadow(2692, 584, 84, 17);
+  ctx.fillStyle = "#e6e2d4"; rr(2604, 486, 152, 92, 8); ctx.fill();
+  ctx.fillStyle = "#c9c2ae"; rr(2604, 556, 152, 22, 8); ctx.fill();
+  ctx.fillStyle = "#5b7a99";
+  ctx.beginPath(); ctx.arc(2680, 492, 72, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.25)";
+  ctx.beginPath(); ctx.arc(2652, 462, 34, Math.PI, Math.PI * 1.55); ctx.lineTo(2652, 462); ctx.fill();
+  ctx.save(); ctx.translate(2680, 452); ctx.rotate(-0.62);
+  ctx.fillStyle = "#d9b45b"; rr(0, -13, 118, 26, 12); ctx.fill();
+  ctx.fillStyle = "#8a6a2a"; rr(104, -16, 20, 32, 6); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#7a4a26"; rr(2666, 528, 28, 50, 12); ctx.fill();
+  ctx.fillStyle = "#ffd97a"; rr(2622, 514, 22, 22, 4); ctx.fill(); rr(2718, 514, 22, 22, 4); ctx.fill();
+  /* Old Watermill */
+  shadow(1915, 962, 72, 15);
+  ctx.fillStyle = "#e2d2b2"; rr(1842, 852, 126, 100, 6); ctx.fill();
+  ctx.fillStyle = "#6e8b5e";
+  ctx.beginPath(); ctx.moveTo(1828, 860); ctx.lineTo(1905, 796); ctx.lineTo(1982, 860); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#7a4a26"; rr(1890, 902, 30, 50, 12); ctx.fill();
+  ctx.save(); ctx.translate(1978, 916); ctx.rotate(p * 0.9);
+  ctx.strokeStyle = "#8a5a2b"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(0, 0, 42, 0, 6.29); ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * 6.283;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 42, Math.sin(a) * 42); ctx.stroke();
+    ctx.fillStyle = "#a9743c";
+    ctx.save(); ctx.translate(Math.cos(a) * 42, Math.sin(a) * 42); ctx.rotate(a);
+    ctx.fillRect(-6, -13, 12, 26); ctx.restore();
+  }
+  ctx.restore();
+  /* Gull Harbor: docks + sailboat */
+  ctx.fillStyle = "#9a6b3f";
+  ctx.fillRect(1968, 1696, 150, 20); ctx.fillRect(1968, 1768, 150, 20);
+  ctx.strokeStyle = "rgba(70,45,20,0.5)"; ctx.lineWidth = 3;
+  for (let x = 1984; x < 2118; x += 24) {
+    ctx.beginPath(); ctx.moveTo(x, 1696); ctx.lineTo(x, 1716); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, 1768); ctx.lineTo(x, 1788); ctx.stroke();
+  }
+  const bobY = Math.sin(p * 1.4) * 4;
+  ctx.save(); ctx.translate(2168, 1746 + bobY); ctx.rotate(Math.sin(p * 1.1) * 0.03);
+  ctx.fillStyle = "#a84a3c";
+  ctx.beginPath(); ctx.moveTo(-58, 0); ctx.lineTo(58, 0); ctx.lineTo(38, 26); ctx.lineTo(-38, 26); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#6e4a26"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -104); ctx.stroke();
+  ctx.fillStyle = "#fff8e7";
+  ctx.beginPath(); ctx.moveTo(4, -100); ctx.lineTo(4, -10); ctx.lineTo(52, -10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ffd166";
+  ctx.beginPath(); ctx.moveTo(-4, -88); ctx.lineTo(-4, -10); ctx.lineTo(-40, -10); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  /* Beacon Point Lighthouse */
+  shadow(2912, 1736, 56, 14);
+  for (let i = 0; i < 5; i++) {
+    const wTop = 34 - i * 2.6, wBot = 37 - i * 2.6, yTop = 1652 - i * 34;
+    ctx.fillStyle = i % 2 ? "#f4efe2" : "#d94f3d";
+    ctx.beginPath();
+    ctx.moveTo(2900 - wBot, yTop + 34); ctx.lineTo(2900 - wTop, yTop);
+    ctx.lineTo(2900 + wTop, yTop); ctx.lineTo(2900 + wBot, yTop + 34);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = "#3d4654"; rr(2868, 1468, 64, 16, 5); ctx.fill();
+  const lit = state.celebrated || state.clock > 18.1 || state.clock < 6.2;
+  ctx.fillStyle = lit ? "#ffe27a" : "#bfe6f2"; rr(2878, 1432, 44, 38, 6); ctx.fill();
+  ctx.strokeStyle = "#3d4654"; ctx.lineWidth = 4; rr(2878, 1432, 44, 38, 6); ctx.stroke();
+  ctx.fillStyle = "#d94f3d";
+  ctx.beginPath(); ctx.moveTo(2868, 1436); ctx.lineTo(2900, 1398); ctx.lineTo(2932, 1436); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#7a4a26"; rr(2886, 1686, 28, 48, 13); ctx.fill();
+  if (lit) {
+    const a = p * 0.45;
+    for (const dir of [a, a + Math.PI]) {
+      const bg = ctx.createLinearGradient(2900, 1450, 2900 + Math.cos(dir) * 560, 1450 + Math.sin(dir) * 560);
+      bg.addColorStop(0, "rgba(255,232,150,0.72)"); bg.addColorStop(1, "rgba(255,232,150,0)");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(2900, 1450);
+      ctx.lineTo(2900 + Math.cos(dir - 0.13) * 640, 1450 + Math.sin(dir - 0.13) * 640);
+      ctx.lineTo(2900 + Math.cos(dir + 0.13) * 640, 1450 + Math.sin(dir + 0.13) * 640);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = "rgba(255,240,170,0.85)";
+    ctx.beginPath(); ctx.arc(2900, 1450, 30 + Math.sin(p * 3) * 4, 0, 6.29); ctx.fill();
+  }
+  /* golden potato sparkle while it is the quest target */
+  if (state.quest === 1) {
+    const gy = 2010 + Math.sin(p * 2.4) * 6;
+    const hg = ctx.createRadialGradient(620, gy, 6, 620, gy, 74);
+    hg.addColorStop(0, "rgba(255,217,102,0.65)"); hg.addColorStop(1, "rgba(255,217,102,0)");
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(620, gy, 74, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath(); ctx.ellipse(620, gy, 26, 20, -0.3, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#fff3c4";
+    ctx.beginPath(); ctx.ellipse(610, gy - 7, 10, 6, -0.3, 0, 6.29); ctx.fill();
+  }
+}
+
+/* Golden route + beacon pillar to the current quest target. */
+function drawRoute() {
+  if (state.quest >= QUESTS.length) return;
+  const q = QUESTS[state.quest];
+  const sx = state.inTruck ? state.truck.x : state.px;
+  const sy = state.inTruck ? state.truck.y : state.py;
+  const mx = (sx + q.x) / 2, my = (sy + q.y) / 2 - dist(sx, sy, q.x, q.y) * 0.08;
+  ctx.lineCap = "round";
+  ctx.shadowColor = "rgba(255,180,40,0.8)"; ctx.shadowBlur = 12;
+  for (const [w, style] of [[11, "rgba(90,55,10,0.45)"], [7, "#ffc93c"]]) {
+    ctx.strokeStyle = style; ctx.lineWidth = w / Math.sqrt(state.zoom);
+    ctx.setLineDash([26, 20]); ctx.lineDashOffset = -state.phase * 70;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(mx, my, q.x, q.y); ctx.stroke();
+  }
+  ctx.setLineDash([]); ctx.shadowBlur = 0;
+  // beacon pillar + bouncing marker
+  const pulse = 0.34 + Math.sin(state.phase * 3) * 0.11;
+  const bg = ctx.createLinearGradient(0, q.y - 340, 0, q.y);
+  bg.addColorStop(0, "rgba(255,201,60,0)"); bg.addColorStop(1, `rgba(255,201,60,${pulse})`);
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.moveTo(q.x - 30, q.y); ctx.lineTo(q.x - 9, q.y - 340);
+  ctx.lineTo(q.x + 9, q.y - 340); ctx.lineTo(q.x + 30, q.y);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#ffc93c"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.ellipse(q.x, q.y, 44 + Math.sin(state.phase * 3) * 7, 17, 0, 0, 6.29); ctx.stroke();
+  const bounce = Math.abs(Math.sin(state.phase * 2.6)) * 16;
+  ctx.fillStyle = "#ffc93c";
+  ctx.beginPath(); ctx.arc(q.x, q.y - 96 - bounce, 21, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "#8a5a1d"; ctx.lineWidth = 3.4; ctx.stroke();
+  ctx.fillStyle = "#5a3a08";
+  ctx.font = "900 27px Verdana, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("!", q.x, q.y - 86 - bounce);
+  for (let i = 0; i < 6; i++) { // orbiting sparkles
+    const a = state.phase * 1.8 + i * 1.047;
+    ctx.fillStyle = "#ffe9a8";
+    ctx.beginPath();
+    ctx.arc(q.x + Math.cos(a) * 52, q.y - 26 + Math.sin(a) * 20, 3.6, 0, 6.29);
+    ctx.fill();
+  }
+}
+
+function drawAnimals() {
+  for (const s of sheep) {
+    shadow(s.x, s.y + 8, 21, 7);
+    ctx.save(); ctx.translate(s.x, s.y); ctx.scale(s.face, 1);
+    ctx.strokeStyle = "#5a4632"; ctx.lineWidth = 4.4; ctx.lineCap = "round";
+    const step = Math.sin(s.phase) * 4;
+    ctx.beginPath(); ctx.moveTo(-10, 4); ctx.lineTo(-10 + step, 14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(10, 4); ctx.lineTo(10 - step, 14); ctx.stroke();
+    ctx.fillStyle = "#f7f2e4";
+    for (const [bx, by, br] of [[0, -8, 17], [-13, -3, 12], [13, -3, 12], [0, -16, 12]]) {
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, 6.29); ctx.fill();
+    }
+    ctx.fillStyle = "#4a3b2c";
+    ctx.beginPath(); ctx.ellipse(24, -8, 8.5, 7, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(27, -10, 2.1, 0, 6.29); ctx.fill();
+    ctx.restore();
+  }
+  for (const d of ducks) {
+    const a = d.a + state.phase * d.sp;
+    const x = d.cx + Math.cos(a) * d.r, y = d.cy + Math.sin(a) * d.r * 0.62;
+    ctx.strokeStyle = "rgba(255,255,255,0.4)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(x, y + 5, 15, 5, 0, 0, 6.29); ctx.stroke();
+    ctx.fillStyle = "#f7f2e4";
+    ctx.beginPath(); ctx.ellipse(x, y, 11, 7.5, 0, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + (d.sp > 0 ? 9 : -9), y - 7, 5.4, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#f39c3c";
+    ctx.beginPath(); ctx.ellipse(x + (d.sp > 0 ? 15 : -15), y - 6.4, 4, 2.4, 0, 0, 6.29); ctx.fill();
+  }
+}
+
+/* ---------- day / night tint ---------- */
+function dayTint() {
+  const h = state.clock;
+  let color = null, alpha = 0;
+  if (h < 5.6 || h > 19.6) { color = "18,28,66"; alpha = 0.42; }
+  else if (h < 7.4) { color = "255,150,80"; alpha = 0.20 * (1 - (h - 5.6) / 1.8); }
+  else if (h > 17.2) { color = "255,116,66"; alpha = 0.30 * Math.min(1, (h - 17.2) / 1.6); }
+  if (alpha > 0.005) {
+    ctx.fillStyle = `rgba(${color},${alpha})`;
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+  if (h > 19.2 || h < 5.8) { // stars
+    const srng = mulberry32(4242);
+    ctx.fillStyle = "rgba(255,255,240,0.85)";
+    for (let i = 0; i < 110; i++) {
+      const sx = srng() * viewW, sy = srng() * viewH * 0.7;
+      ctx.globalAlpha = 0.35 + srng() * 0.6;
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ---------- HUD ---------- */
+function panel(x, y, w, h) {
+  const pg = ctx.createLinearGradient(x, y, x, y + h);
+  pg.addColorStop(0, "rgba(36,62,40,0.90)"); pg.addColorStop(1, "rgba(18,34,22,0.90)");
+  ctx.fillStyle = pg;
+  rr(x, y, w, h, 14); ctx.fill();
+  ctx.strokeStyle = "rgba(255,214,120,0.6)"; ctx.lineWidth = 1.8;
+  rr(x, y, w, h, 14); ctx.stroke();
+  ctx.fillStyle = "rgba(255,201,60,0.85)";
+  rr(x + 14, y, Math.min(64, w - 28), 3.4, 2); ctx.fill();
+}
+function drawMinimap(x, y, w, h, big) {
+  panel(x - 6, y - 6, w + 12, h + 12);
+  ctx.save();
+  rr(x, y, w, h, 10); ctx.clip();
+  ctx.fillStyle = "#7fb85c"; ctx.fillRect(x, y, w, h);
+  const sx = (wx) => x + wx / WORLD_W * w;
+  const sy = (wy) => y + wy / WORLD_H * h;
+  ctx.fillStyle = "#5d6b82"; ctx.fillRect(x, y, w, 330 / WORLD_H * h);
+  ctx.fillStyle = "#3f8fc4";
+  ctx.beginPath(); ctx.ellipse(sx(LAKE.x), sy(LAKE.y), LAKE.rx / WORLD_W * w, LAKE.ry / WORLD_H * h, 0, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "#3f8fc4"; ctx.lineWidth = Math.max(2, w * 0.016); ctx.beginPath();
+  for (let wy = 320; wy < 1820; wy += 90) {
+    const px = sx(riverX(wy)), py = sy(wy);
+    wy === 320 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "#e5c98c"; ctx.lineWidth = Math.max(1.6, w * 0.011); ctx.lineJoin = "round";
+  for (const road of ROADS) {
+    ctx.beginPath();
+    road.forEach(([wx, wy], i) => i === 0 ? ctx.moveTo(sx(wx), sy(wy)) : ctx.lineTo(sx(wx), sy(wy)));
+    ctx.stroke();
+  }
+  for (const lm of LANDMARKS) {
+    ctx.fillStyle = "#fff8e7";
+    ctx.beginPath(); ctx.arc(sx(lm.x), sy(lm.y), big ? 6 : 3.4, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = "#8a5a1d"; ctx.lineWidth = 1.4; ctx.stroke();
+    if (big) {
+      ctx.font = "17px Verdana, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(lm.icon, sx(lm.x), sy(lm.y) - 24);
+      label(lm.name, sx(lm.x), sy(lm.y) - 10, 15, "#fff8e7");
+    }
+  }
+  ctx.fillStyle = "#ffc93c"; ctx.font = `${big ? 15 : 10}px Verdana, sans-serif`; ctx.textAlign = "center";
+  STARS.forEach(([wx, wy], i) => { if (!state.starsGot.has(i)) ctx.fillText("★", sx(wx), sy(wy) + 4); });
+  if (state.pin) {
+    ctx.fillStyle = "#e74c3c";
+    ctx.beginPath(); ctx.arc(sx(state.pin.x), sy(state.pin.y), big ? 7 : 4.6, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(sx(state.pin.x), sy(state.pin.y), 2.2, 0, 6.29); ctx.fill();
+  }
+  if (state.quest < QUESTS.length) {
+    const q = QUESTS[state.quest];
+    const r = (big ? 11 : 8) + Math.sin(state.phase * 4) * 2.4;
+    ctx.strokeStyle = "#ffc93c"; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), r, 0, 6.29); ctx.stroke();
+    ctx.fillStyle = "#ffc93c";
+    ctx.beginPath(); ctx.arc(sx(q.x), sy(q.y), 4.4, 0, 6.29); ctx.fill();
+  }
+  // player arrow
+  const px = sx(state.px), py = sy(state.py);
+  const ang = state.inTruck ? state.truck.angle : (state.face > 0 ? 0 : Math.PI);
+  ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = "#2e7d32"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, -7); ctx.lineTo(-3.4, 0); ctx.lineTo(-7, 7);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+function clockText() {
+  const h = Math.floor(state.clock), m = Math.floor((state.clock - h) * 60);
+  const icon = state.clock < 6 || state.clock > 19 ? "🌙" : state.clock > 17 ? "🌇" : "☀️";
+  return `${icon} ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+function nearestLandmark() {
+  let best = null, bd = 1e9;
+  for (const lm of LANDMARKS) {
+    const d = dist(state.px, state.py, lm.x, lm.y);
+    if (d < bd) { bd = d; best = lm; }
+  }
+  return bd < 560 ? best.name : "Potato Valley wilds";
+}
+function drawHUD() {
+  ctx.textAlign = "left";
+  // title + clock + place
+  panel(16, 14, 372, 76);
+  ctx.fillStyle = "#ffd678";
+  ctx.font = "800 25px \"Trebuchet MS\", Verdana, sans-serif";
+  ctx.fillText("🥔 Potato Valley", 32, 46);
+  ctx.fillStyle = "#d9eec9"; ctx.font = "600 15.5px \"Trebuchet MS\", Verdana, sans-serif";
+  ctx.fillText(`${clockText()}   📍 ${nearestLandmark()}`, 32, 73);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#ffc93c"; ctx.font = "800 19px Verdana, sans-serif";
+  ctx.fillText(`⭐ ${state.starsGot.size}/${STARS.length}`, 372, 46);
+  ctx.fillStyle = "#d9eec9"; ctx.font = "600 12.5px Verdana, sans-serif";
+  ctx.fillText(state.muted ? "🔇 N" : "🔊 N", 372, 73);
+  ctx.textAlign = "left";
+  // minimap (hidden when zoomed right out — then the world IS the map)
+  if (state.zoom >= 0.45) {
+    const mw = 232, mh = 174;
+    drawMinimap(viewW - mw - 22, 20, mw, mh, false);
+    label("MAP · M", viewW - mw / 2 - 22, 20 + mh + 30, 13, "#ffe9a8");
+  }
+  ctx.textAlign = "left";
+  // quest card
+  const qw = Math.min(560, viewW - 40), qx = 16, qy = viewH - 128;
+  panel(qx, qy, qw, 112);
+  ctx.fillStyle = "#ffc93c"; ctx.font = "800 14px Verdana, sans-serif";
+  const step = Math.min(state.quest + 1, QUESTS.length);
+  ctx.fillText(state.quest >= QUESTS.length ? "★ FESTIVAL SAVED ★" : `TASK ${step} / ${QUESTS.length}`, qx + 18, qy + 27);
+  // progress pips
+  for (let i = 0; i < QUESTS.length; i++) {
+    ctx.fillStyle = i < state.quest ? "#7bd88f" : "rgba(255,255,255,0.25)";
+    ctx.beginPath(); ctx.arc(qx + qw - 24 - (QUESTS.length - 1 - i) * 22, qy + 22, 7, 0, 6.29); ctx.fill();
+    if (i < state.quest) {
+      ctx.fillStyle = "#1d3a22"; ctx.font = "900 10px Verdana, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("✓", qx + qw - 24 - (QUESTS.length - 1 - i) * 22, qy + 25.5);
+      ctx.textAlign = "left";
+    }
+  }
+  ctx.fillStyle = "#fff8e7"; ctx.font = "800 23px \"Trebuchet MS\", Verdana, sans-serif";
+  if (state.quest < QUESTS.length) {
+    const q = QUESTS[state.quest];
+    const metres = Math.round(dist(state.px, state.py, q.x, q.y) / 4);
+    ctx.fillText(`${q.icon} ${q.title}  ·  ${metres} m`, qx + 18, qy + 58, qw - 118);
+    // compass arrow: always points at the current objective
+    const ang = Math.atan2(q.y - state.py, q.x - state.px);
+    ctx.save(); ctx.translate(qx + qw - 34, qy + 62); ctx.rotate(ang);
+    ctx.fillStyle = "#ffc93c"; ctx.shadowColor = "rgba(255,180,40,.9)"; ctx.shadowBlur = 9;
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -8.5); ctx.lineTo(-3, 0); ctx.lineTo(-8, 8.5);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = "#d9eec9"; ctx.font = "500 15px \"Trebuchet MS\", Verdana, sans-serif";
+    ctx.fillText(q.detail, qx + 18, qy + 84, qw - 36);
+  } else {
+    ctx.fillText("The beacon shines — free roam!", qx + 18, qy + 58);
+    ctx.fillStyle = "#d9eec9"; ctx.font = "500 15px \"Trebuchet MS\", Verdana, sans-serif";
+    ctx.fillText("Visit every landmark, race the coast road, or watch the ducks on Mirror Lake.", qx + 18, qy + 84, qw - 36);
+  }
+  // controls / mode hint, bottom right
+  const hint = state.inTruck
+    ? `🚚 Driving · ${Math.abs(Math.round(state.truck.speed / 4))} km/h · E exit · wheel zoom`
+    : dist(state.px, state.py, state.truck.x, state.truck.y) < 95
+      ? "Press E to drive the pickup truck 🚚"
+      : "WASD walk · Shift run · E truck · wheel zoom · click pin";
+  ctx.font = "600 14.5px \"Trebuchet MS\", Verdana, sans-serif";
+  const hw = ctx.measureText(hint).width + 30;
+  panel(viewW - hw - 16, viewH - 54, hw, 38);
+  ctx.fillStyle = "#ffe9a8";
+  ctx.fillText(hint, viewW - hw - 1, viewH - 30);
+  // banner (story beats)
+  if (state.banner && state.phase < state.bannerUntil) {
+    const left = state.bannerUntil - state.phase;
+    const slide = clamp((7 - left) * 4, 0, 1);            // ease in
+    ctx.save();
+    ctx.globalAlpha = clamp(left / 0.6, 0, 1);
+    ctx.translate(0, (1 - slide) * -18);
+    ctx.font = "700 18px \"Trebuchet MS\", Verdana, sans-serif";
+    const bw = Math.min(viewW - 80, ctx.measureText(state.banner).width + 52);
+    const bx = (viewW - bw) / 2, by = 104;
+    panel(bx, by, bw, 52);
+    ctx.fillStyle = "#fff3c4"; ctx.textAlign = "center";
+    ctx.fillText(state.banner, viewW / 2, by + 33, bw - 36);
+    ctx.textAlign = "left";
+    ctx.restore();
+  }
+  // big map overlay
+  if (state.bigMap) {
+    ctx.fillStyle = "rgba(14,26,17,0.78)"; ctx.fillRect(0, 0, viewW, viewH);
+    const bw2 = Math.min(viewW - 90, (viewH - 130) * WORLD_W / WORLD_H);
+    const bh2 = bw2 * WORLD_H / WORLD_W;
+    drawMinimap((viewW - bw2) / 2, (viewH - bh2) / 2 + 14, bw2, bh2, true);
+    label("🥔 Potato Valley — press M to close", viewW / 2, (viewH - bh2) / 2 - 12, 24, "#ffd678");
+  }
+}
+
+/* ---------- main render ---------- */
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const bgGrad = ctx.createRadialGradient(viewW/2, viewH/2, 120, viewW/2, viewH/2, Math.max(viewW, viewH) * 0.75);
+  bgGrad.addColorStop(0, "#4c7d3c"); bgGrad.addColorStop(1, "#24402a");
+  ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, viewW, viewH);
+  const speedZoom = state.inTruck ? 1 - clamp(Math.abs(state.truck.speed) / 430, 0, 1) * 0.11 : 1;
+  const z = state.zoom * speedZoom;
+  ctx.translate(viewW / 2, viewH / 2);
+  ctx.scale(z, z);
+  ctx.translate(-state.camX, -state.camY);
+  // visible world rect for culling
+  const vx0 = state.camX - viewW / 2 / z - 160, vx1 = state.camX + viewW / 2 / z + 160;
+  const vy0 = state.camY - viewH / 2 / z - 200, vy1 = state.camY + viewH / 2 / z + 160;
+  ctx.drawImage(terrain, 0, 0);
+  // animated water sparkles
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  const wrng = mulberry32(99);
+  for (let i = 0; i < 90; i++) {
+    const wx = LAKE.x + (wrng() - 0.5) * LAKE.rx * 1.7;
+    const wy = LAKE.y + (wrng() - 0.5) * LAKE.ry * 1.7;
+    if (wx < vx0 || wx > vx1 || wy < vy0 || wy > vy1) continue;
+    const tw = 0.35 + 0.65 * Math.abs(Math.sin(state.phase * 1.6 + i * 1.7));
+    ctx.globalAlpha = tw * 0.55;
+    ctx.beginPath(); ctx.ellipse(wx, wy, 13, 3, 0, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  drawRoute();
+  if (state.pin) {
+    ctx.fillStyle = "#e74c3c";
+    ctx.beginPath(); ctx.arc(state.pin.x, state.pin.y - 26, 13, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(state.pin.x - 9, state.pin.y - 17);
+    ctx.lineTo(state.pin.x + 9, state.pin.y - 17); ctx.lineTo(state.pin.x, state.pin.y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(state.pin.x, state.pin.y - 26, 5.4, 0, 6.29); ctx.fill();
+  }
+  drawAnimals();
+  /* y-sorted world objects so the player walks behind roofs & canopies */
+  const drawables = [];
+  for (const t of trees) if (t.x > vx0 && t.x < vx1 && t.y > vy0 && t.y < vy1)
+    drawables.push({ y: t.y, fn: () => drawTree(t) });
+  for (const h of houses) drawables.push({ y: h.y + h.h / 2, fn: () => drawHouse(h) });
+  drawables.push({ y: 1290, fn: drawLandmarkStructures });
+  for (const n of npcs) drawables.push({ y: n.y, fn: () => {
+    drawPerson(n.x, n.y, n.face, n.phase, n.moving, n.color, "#5a4632", false);
+    if (z >= 0.55 && dist(state.px, state.py, n.x, n.y) < 265)
+      label(`${n.icon} ${n.name}`, n.x, n.y - 92, 16, "#fff8e7");
+  }});
+  drawables.push({ y: state.truck.y + 10, fn: () => drawTruck(state.truck) });
+  if (!state.inTruck) drawables.push({ y: state.py, fn: () =>
+    drawPerson(state.px, state.py, state.face, state.walkPhase, state.moving, "#2e86ab", "#e67e22", true) });
+  drawables.sort((a, b) => a.y - b.y).forEach(d => d.fn());
+  if (z < 0.5) { // gilt frame around the whole valley on the map view
+    ctx.strokeStyle = "rgba(255,214,120,0.85)"; ctx.lineWidth = 7;
+    rr(-4, -4, WORLD_W + 8, WORLD_H + 8, 26); ctx.stroke();
+    ctx.strokeStyle = "rgba(60,40,10,0.55)"; ctx.lineWidth = 2.4;
+    rr(4, 4, WORLD_W - 8, WORLD_H - 8, 22); ctx.stroke();
+  }
+  // festival stars: spinning, glowing, impossible to miss
+  STARS.forEach(([sx, sy], i) => {
+    if (state.starsGot.has(i) || sx < vx0 || sx > vx1 || sy < vy0 || sy > vy1) return;
+    const bobY = Math.sin(state.phase * 2.6 + i * 1.7) * 6;
+    const sg = ctx.createRadialGradient(sx, sy + bobY, 3, sx, sy + bobY, 46);
+    sg.addColorStop(0, "rgba(255,217,102,0.7)"); sg.addColorStop(1, "rgba(255,217,102,0)");
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sx, sy + bobY, 46, 0, 6.29); ctx.fill();
+    ctx.save(); ctx.translate(sx, sy + bobY); ctx.rotate(Math.sin(state.phase * 2 + i) * 0.35);
+    ctx.fillStyle = "#ffc93c"; ctx.strokeStyle = "#a86a1c"; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 ? 9 : 21, a = k / 10 * 6.283 - Math.PI / 2;
+      k === 0 ? ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff3c4"; ctx.beginPath(); ctx.arc(-4, -5, 4.6, 0, 6.29); ctx.fill();
+    ctx.restore();
+  });
+  // celebration bursts + floating reward text
+  for (const b of state.bursts) {
+    ctx.globalAlpha = clamp(1 - b.t / b.life, 0, 1);
+    ctx.fillStyle = b.c;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.s, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (const f of state.floaters) {
+    ctx.globalAlpha = clamp(1.5 - f.t, 0, 1);
+    label(f.text, f.x, f.y - f.t * 46, 25, f.color);
+  }
+  ctx.globalAlpha = 1;
+  // butterflies by day, fireflies at dusk — drifting life everywhere
+  const duskNow = state.clock > 17.4 || state.clock < 6.6;
+  const brng = mulberry32(2024);
+  for (let i = 0; i < 26; i++) {
+    const bx0 = 160 + brng() * (WORLD_W - 320), by0 = 420 + brng() * (WORLD_H - 560);
+    const bx = bx0 + Math.sin(state.phase * 0.7 + i * 2.3) * 46;
+    const by = by0 + Math.cos(state.phase * 0.9 + i * 1.9) * 30;
+    if (bx < vx0 || bx > vx1 || by < vy0 || by > vy1) continue;
+    if (duskNow) {
+      ctx.fillStyle = `rgba(255,240,150,${0.35 + 0.55 * Math.abs(Math.sin(state.phase * 2.4 + i * 2.7))})`;
+      ctx.beginPath(); ctx.arc(bx, by, 3.4, 0, 6.29); ctx.fill();
+    } else if (i < 11) {
+      const flap = Math.abs(Math.sin(state.phase * 11 + i * 3)) * 0.9 + 0.25;
+      ctx.fillStyle = ["#ff8fb2", "#c39bff", "#ffd166", "#6ec6ff"][i % 4];
+      ctx.save(); ctx.translate(bx, by);
+      ctx.beginPath(); ctx.ellipse(-6 * flap, 0, 7, 4.6, -0.5, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(6 * flap, 0, 7, 4.6, 0.5, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#4a3b2c"; ctx.beginPath(); ctx.ellipse(0, 0, 2, 5.4, 0, 0, 6.29); ctx.fill();
+      ctx.restore();
+    }
+  }
+  // speed streaks behind a fast truck
+  if (state.inTruck && Math.abs(state.truck.speed) > 240) {
+    const t = state.truck, ca = Math.cos(t.angle), sa = Math.sin(t.angle);
+    ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 3.4; ctx.lineCap = "round";
+    for (let i = 0; i < 7; i++) {
+      const off = (i - 3) * 17, back = 58 + ((i * 37 + state.phase * 420) % 90);
+      ctx.beginPath();
+      ctx.moveTo(t.x - ca * back - sa * off, t.y - sa * back + ca * off);
+      ctx.lineTo(t.x - ca * (back + 44) - sa * off, t.y - sa * (back + 44) + ca * off);
+      ctx.stroke();
+    }
+  }
+  // dust + confetti
+  for (const d of state.dust) {
+    ctx.fillStyle = `rgba(216,190,150,${Math.max(0, d.a)})`;
+    ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 6.29); ctx.fill();
+  }
+  for (const c of state.confetti) {
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+    ctx.fillStyle = c.c; ctx.fillRect(-c.s / 2, -c.s / 4, c.s, c.s / 2);
+    ctx.restore();
+  }
+  // drifting cloud shadows + birds
+  for (const c of clouds) {
+    ctx.fillStyle = `rgba(30,55,35,${c.a})`;
+    ctx.beginPath(); ctx.ellipse(c.x, c.y, c.s, c.s * 0.42, 0, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c.x + c.s * 0.45, c.y + 14, c.s * 0.62, c.s * 0.34, 0, 0, 6.29); ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(40,50,60,0.75)"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+  for (const b of birds) {
+    if (b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) continue;
+    const flap = Math.sin(state.phase * 9 + b.phase) * 7 * b.s;
+    ctx.beginPath();
+    ctx.moveTo(b.x - 13 * b.s, b.y - flap);
+    ctx.quadraticCurveTo(b.x - 4 * b.s, b.y + 3, b.x, b.y);
+    ctx.quadraticCurveTo(b.x + 4 * b.s, b.y + 3, b.x + 13 * b.s, b.y - flap);
+    ctx.stroke();
+  }
+  // landmark nameplates (always on the map view, near ones in close view)
+  for (const lm of LANDMARKS) {
+    if (lm.x < vx0 || lm.x > vx1 || lm.y < vy0 || lm.y > vy1) continue;
+    if (z < 0.62 || (dist(state.px, state.py, lm.x, lm.y) < 470 && dist(state.px, state.py, lm.x, lm.y) > 200)) {
+      const size = z < 0.62 ? 34 : 21;
+      label(`${lm.icon} ${lm.name}`, lm.x, lm.y - (z < 0.62 ? 96 : 128), size, "#fff8e7");
+    }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  dayTint();
+  const vg = ctx.createRadialGradient(viewW/2, viewH/2, Math.min(viewW, viewH) * 0.42,
+                                      viewW/2, viewH/2, Math.max(viewW, viewH) * 0.78);
+  vg.addColorStop(0, "rgba(20,35,18,0)"); vg.addColorStop(1, "rgba(16,30,16,0.30)");
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, viewW, viewH);
+  if (state.flash > 0) {
+    ctx.fillStyle = `rgba(255,214,110,${state.flash * 0.20})`;
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+  if (state.started) drawHUD();
+}
+
+function resize() {
+  viewW = innerWidth; viewH = innerHeight;
+  canvas.width = viewW; canvas.height = viewH;
+  if (shot === 1) {
+    state.zoom = Math.min(viewW / (WORLD_W + 120), viewH / (WORLD_H + 120));
+    state.camX = WORLD_W / 2; state.camY = WORLD_H / 2;
+  }
+}
+addEventListener("resize", resize);
+resize();
+if (shot > 0) stageShot(shot);
+
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+  lastTs = ts;
+  update(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
